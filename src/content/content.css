@@ -1,0 +1,305 @@
+.ldxp-enhancement-cell {
+  min-width: 210px;
+  vertical-align: top;
+}
+
+.ldxp-enhancement-host {
+  min-width: 230px;
+}
+
+.ldxp-goods-link {
+  color: #165d9f;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ldxp-goods-link:hover {
+  color: #0f477a;
+}
+
+.ldxp-order-panel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 7px 0 0;
+  padding: 4px 6px;
+  color: #17202a;
+  background: #f5f9fc;
+  border: 1px solid #d6e2eb;
+  border-radius: 6px;
+  font: 12px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.ldxp-order-panel * {
+  box-sizing: border-box;
+}
+
+.ldxp-order-panel__top {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.ldxp-order-panel__status {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.ldxp-order-panel__status.is-empty {
+  color: #7a4a00;
+  background: #fff4d8;
+}
+
+.ldxp-order-panel__status.is-saved {
+  color: #0f5b3a;
+  background: #dff4ea;
+}
+
+.ldxp-order-panel__status.is-expired {
+  color: #941b1b;
+  background: #fde2e2;
+}
+
+.ldxp-order-panel__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ldxp-order-panel__line {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  color: #364554;
+}
+
+.ldxp-order-panel__label {
+  flex: 0 0 auto;
+  color: #6a7885;
+}
+
+.ldxp-order-panel__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ldxp-shop-link {
+  color: #165d9f;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ldxp-shop-link:hover {
+  color: #0f477a;
+}
+
+.ldxp-order-panel__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.ldxp-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 8px;
+  color: #15324a;
+  background: #ffffff;
+  border: 1px solid #bccbd9;
+  border-radius: 6px;
+  cursor: pointer;
+  font: 13px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.ldxp-button:hover:not(:disabled) {
+  background: #eaf3fb;
+  border-color: #8eb4d9;
+}
+
+.ldxp-button:disabled {
+  color: #9aa5ad;
+  cursor: not-allowed;
+  background: #f4f6f8;
+}
+
+.ldxp-button--primary {
+  color: #ffffff;
+  background: #1d6f9f;
+  border-color: #1d6f9f;
+}
+
+.ldxp-button--primary:hover:not(:disabled) {
+  background: #155b86;
+  border-color: #155b86;
+}
+
+.ldxp-button--danger {
+  color: #8d1e1e;
+  border-color: #e1b0b0;
+}
+
+.ldxp-drawer {
+  position: fixed;
+  z-index: 2147483647;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(460px, 94vw);
+  color: #17202a;
+  background: #fbfcfd;
+  border-left: 1px solid #cad4df;
+  box-shadow: -12px 0 30px rgba(21, 39, 56, 0.14);
+  transform: translateX(105%);
+  transition: transform 180ms ease;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.ldxp-drawer[aria-hidden="true"] {
+  visibility: hidden;
+  pointer-events: none;
+  box-shadow: none;
+}
+
+.ldxp-drawer.is-open {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.ldxp-drawer * {
+  box-sizing: border-box;
+}
+
+.ldxp-drawer__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #dbe3ea;
+}
+
+.ldxp-drawer__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 750;
+}
+
+.ldxp-drawer__subtitle {
+  margin: 4px 0 0;
+  color: #6b7784;
+  font-size: 12px;
+}
+
+.ldxp-drawer__body {
+  display: grid;
+  gap: 14px;
+  height: calc(100% - 74px);
+  overflow: auto;
+  padding: 16px 20px 20px;
+}
+
+.ldxp-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.ldxp-field {
+  display: grid;
+  gap: 5px;
+}
+
+.ldxp-field--full {
+  grid-column: 1 / -1;
+}
+
+.ldxp-field label {
+  color: #4e5e6d;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ldxp-field input,
+.ldxp-field textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  color: #17202a;
+  background: #ffffff;
+  border: 1px solid #bccbd9;
+  border-radius: 6px;
+  outline: none;
+  font: inherit;
+}
+
+.ldxp-field textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.ldxp-field input:focus,
+.ldxp-field textarea:focus {
+  border-color: #1d6f9f;
+  box-shadow: 0 0 0 3px rgba(29, 111, 159, 0.13);
+}
+
+.ldxp-field input[readonly] {
+  color: #556575;
+  background: #f2f5f7;
+}
+
+.ldxp-drawer__actions,
+.ldxp-drawer__secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ldxp-drawer__status {
+  min-height: 22px;
+  color: #596b7a;
+  font-size: 12px;
+}
+
+.ldxp-drawer__status.is-error {
+  color: #a22626;
+}
+
+.ldxp-drawer__status.is-success {
+  color: #0f6a42;
+}
+
+@media (max-width: 560px) {
+  .ldxp-order-panel {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .ldxp-order-panel__meta {
+    flex-basis: 100%;
+  }
+
+  .ldxp-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

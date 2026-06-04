@@ -1,0 +1,159 @@
+body {
+  width: 420px;
+  min-height: 460px;
+  margin: 0;
+  color: #182431;
+  background: #f6f8fa;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.popup-shell {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.popup-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.popup-header h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.popup-header p {
+  margin: 4px 0 0;
+  color: #667381;
+  font-size: 12px;
+}
+
+.icon-button,
+.primary-button,
+.plain-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  border: 1px solid #b9c8d6;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.icon-button {
+  width: 32px;
+  padding: 0;
+  color: #29465d;
+  background: #ffffff;
+  font-size: 18px;
+}
+
+.icon-button:hover,
+.plain-button:hover {
+  background: #e9f2f9;
+}
+
+.primary-button {
+  width: 100%;
+  padding: 0 12px;
+  color: #ffffff;
+  background: #1d6f9f;
+  border-color: #1d6f9f;
+  font-weight: 650;
+}
+
+.primary-button:hover {
+  background: #155b86;
+}
+
+.plain-button {
+  padding: 0 9px;
+  color: #26465f;
+  background: #ffffff;
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.metric {
+  display: grid;
+  gap: 6px;
+  min-height: 74px;
+  padding: 11px;
+  background: #ffffff;
+  border: 1px solid #d4dee7;
+  border-radius: 8px;
+}
+
+.metric__label {
+  color: #617182;
+  font-size: 12px;
+}
+
+.metric strong {
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+.toolbar {
+  display: flex;
+}
+
+.shop-section {
+  display: grid;
+  gap: 9px;
+}
+
+.shop-section h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.shop-list {
+  display: grid;
+  gap: 8px;
+}
+
+.shop-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 11px;
+  background: #ffffff;
+  border: 1px solid #d4dee7;
+  border-radius: 8px;
+}
+
+.shop-row__name {
+  margin: 0;
+  overflow: hidden;
+  color: #1b2c3b;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shop-row__meta {
+  margin: 5px 0 0;
+  color: #667381;
+  font-size: 12px;
+}
+
+.empty-state {
+  margin: 22px 0;
+  color: #687684;
+  text-align: center;
+}

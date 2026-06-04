@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>链动订单登记</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main class="popup-shell">
+      <header class="popup-header">
+        <div>
+          <h1>订单登记</h1>
+          <p>店铺表现与本地备份</p>
+        </div>
+        <button class="icon-button" type="button" data-refresh title="刷新">↻</button>
+      </header>
+
+      <section class="metric-grid" aria-label="登记概览">
+        <div class="metric">
+          <span class="metric__label">订单</span>
+          <strong data-total-orders>0</strong>
+        </div>
+        <div class="metric">
+          <span class="metric__label">店铺</span>
+          <strong data-total-shops>0</strong>
+        </div>
+        <div class="metric">
+          <span class="metric__label">平均有效</span>
+          <strong data-average-days>-</strong>
+        </div>
+      </section>
+
+      <section class="toolbar">
+        <button class="primary-button" type="button" data-export>导出 CSV</button>
+      </section>
+
+      <section class="shop-section">
+        <h2>店铺表现</h2>
+        <div class="shop-list" data-shop-list></div>
+        <p class="empty-state" data-empty hidden>还没有已登记的店铺数据。</p>
+      </section>
+    </main>
+
+    <script src="../common/storage.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "链动小铺订单登记",
+  "description": "在链动小铺订单页增加本地订单登记、店铺匹配、统计和 CSV 导出能力。",
+  "version": "0.1.0",
+  "permissions": ["storage"],
+  "host_permissions": ["https://pay.ldxp.cn/*"],
+  "action": {
+    "default_title": "链动订单登记",
+    "default_popup": "src/popup/popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://pay.ldxp.cn/order*"],
+      "js": ["src/common/storage.js", "src/content/content.js"],
+      "css": ["src/content/content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
