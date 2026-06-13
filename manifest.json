@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "链动小铺订单登记",
+  "name": "ldxptoken",
   "description": "在链动小铺订单页增加本地订单登记、店铺匹配、统计和 CSV 导出能力。",
   "version": "0.1.0",
   "permissions": ["storage"],
   "host_permissions": ["https://pay.ldxp.cn/*"],
   "action": {
-    "default_title": "链动订单登记",
+    "default_title": "ldxptoken",
     "default_popup": "src/popup/popup.html"
   },
   "content_scripts": [
