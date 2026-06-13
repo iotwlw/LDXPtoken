@@ -15,6 +15,7 @@
   let orderMetadataPromise = null;
   let activeOrder = null;
   let drawer = null;
+  let watchPanel = null;
   let observer = null;
   let enhanceTimer = null;
   let passwordFillTimer = null;
@@ -26,6 +27,16 @@
       return location.pathname === "/order" || location.pathname === "/order/";
     }
     return ORDER_ID_RE.test(document.body ? document.body.innerText : "");
+  }
+
+  function isWatchablePageLike() {
+    if (document.body?.dataset.ldxpWatchFixture) return true;
+    if (location.hostname !== "pay.ldxp.cn") return false;
+    return location.pathname.startsWith("/item/") || location.pathname.startsWith("/shop/");
+  }
+
+  function isSupportedPageLike() {
+    return isOrderPageLike() || isWatchablePageLike();
   }
 
   function normalizeWhitespace(text) {
@@ -72,14 +83,23 @@
     return !Number.isNaN(expiryEnd.getTime()) && expiryEnd.getTime() < Date.now();
   }
 
-  function safeUrl(url) {
+  function isAllowedUrlProtocol(url) {
+    return url.protocol === "https:" || url.protocol === "http:" || (location.protocol === "file:" && url.protocol === "file:");
+  }
+
+  function toSafeUrl(url, baseUrl = location.href) {
     const trimmed = String(url || "").trim();
     if (!trimmed) return "";
     try {
-      return new URL(trimmed, location.href).href;
+      const parsed = new URL(trimmed, baseUrl);
+      return isAllowedUrlProtocol(parsed) ? parsed.href : "";
     } catch (_error) {
       return "";
     }
+  }
+
+  function safeUrl(url) {
+    return toSafeUrl(url, location.href);
   }
 
   function isProductUrl(url) {
@@ -101,6 +121,7 @@
   function sanitizeSourceOrderUrl(value) {
     try {
       const url = new URL(value || location.href, location.href);
+      if (!isAllowedUrlProtocol(url)) return "";
       if (url.hostname === "pay.ldxp.cn" && url.pathname.startsWith("/order")) {
         return `${url.origin}${url.pathname}`;
       }
@@ -496,14 +517,14 @@
       productName: getFieldValue("productName"),
       productUrl: safeUrl(getFieldValue("productUrl")),
       shopName: getFieldValue("shopName"),
-      shopUrl: getFieldValue("shopUrl"),
+      shopUrl: safeUrl(getFieldValue("shopUrl")),
       expireAt,
       validityDays,
       cardSecretRaw: getFieldValue("cardSecretRaw"),
       merchantContact: sanitizeMerchantContact(getFieldValue("merchantContact")),
       notes: getFieldValue("notes"),
       sourceOrderUrl: sanitizeSourceOrderUrl(getFieldValue("sourceOrderUrl") || getSourceOrderUrl()),
-      sourceResultUrl: getFieldValue("sourceResultUrl") || getSourceResultUrl(getFieldValue("orderId"))
+      sourceResultUrl: safeUrl(getFieldValue("sourceResultUrl")) || getSourceResultUrl(getFieldValue("orderId"))
     };
   }
 
@@ -558,7 +579,7 @@
 
   async function fetchCardForActiveOrder() {
     const orderId = getFieldValue("orderId");
-    const resultUrl = getFieldValue("sourceResultUrl") || getSourceResultUrl(orderId);
+    const resultUrl = safeUrl(getFieldValue("sourceResultUrl")) || getSourceResultUrl(orderId);
     if (!orderId || !resultUrl) {
       setDrawerStatus("缺少订单ID，无法获取卡密。", "error");
       return;
@@ -684,6 +705,57 @@
     }
   }
 
+  async function fetchProductSnapshot(productUrl) {
+    const safeProductUrl = safeUrl(productUrl);
+    const goodsKey = getGoodsKeyFromUrl(safeProductUrl);
+    if (!goodsKey) return {};
+
+    const response = await fetch("https://pay.ldxp.cn/shopApi/Shop/goodsInfo", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goods_key: goodsKey, trade_no: "" })
+    });
+    if (!response.ok) return {};
+
+    const payload = await response.json();
+    const data = payload && payload.data ? payload.data : {};
+    if (!data || !Object.keys(data).length) return {};
+
+    const user = data.user || {};
+    const categoryName = normalizeWhitespace(data.category?.name || data.category_name || "");
+    const productName = normalizeWhitespace(data.name);
+    return {
+      name: productName,
+      productName,
+      url: absoluteUrl(data.link || safeProductUrl, safeProductUrl),
+      itemUrl: absoluteUrl(data.link || safeProductUrl, safeProductUrl),
+      shopName: normalizeWhitespace(user.nickname),
+      shopUrl: absoluteUrl(user.link || "", safeProductUrl),
+      merchantContact: sanitizeMerchantContact(buildMerchantContact(data, user)),
+      category: categoryName,
+      group: inferProductGroup(productName, categoryName),
+      price: normalizeNumber(data.real_price ?? data.price),
+      status: data.status === 1 ? "listed" : "unavailable",
+      availabilityLabel: data.status === 1 ? "已上架，库存需打开确认" : "不可购买",
+      sourceUpdatedAt: formatUnixTime(data.create_time) || ""
+    };
+  }
+
+  function normalizeNumber(value) {
+    if (value === null || value === undefined || value === "") return "";
+    const number = Number(value);
+    return Number.isFinite(number) ? number : "";
+  }
+
+  function inferProductGroup(name, category) {
+    const text = `${name || ""} ${category || ""}`.toLowerCase();
+    if (/(gpt|gbd|chatgpt|openai|codex|\bplus\b|\bteam\b)/i.test(text)) return "GPT/Codex";
+    if (/gemini|google ai/i.test(text)) return "Gemini";
+    if (/claude|anthropic/i.test(text)) return "Claude 中转";
+    return "其它";
+  }
+
   function buildMerchantContact(data, user) {
     const privateContacts = getPrivateContactValues(data);
     const values = [
@@ -771,12 +843,7 @@
   }
 
   function absoluteUrl(url, baseUrl) {
-    if (!url) return "";
-    try {
-      return new URL(url, baseUrl || location.href).href;
-    } catch (_error) {
-      return "";
-    }
+    return toSafeUrl(url, baseUrl || location.href);
   }
 
   async function fetchExportedCardSecret(orderId, exportedUrl) {
@@ -815,7 +882,7 @@
       return href.includes("/shop") || /店铺|商铺|商家/.test(text);
     });
 
-    const absoluteShopUrl = shopLink ? new URL(shopLink.getAttribute("href"), resultUrl).href : "";
+    const absoluteShopUrl = shopLink ? absoluteUrl(shopLink.getAttribute("href"), resultUrl) : "";
     const shopName = shopLink ? normalizeWhitespace(shopLink.textContent) : "";
     const productLink = Array.from(doc.querySelectorAll("a[href]")).find((anchor) => {
       const href = anchor.getAttribute("href") || "";
@@ -826,7 +893,7 @@
       cardSecretRaw: cardLines.join("\n"),
       merchantContact: contactLines.join("\n"),
       productName: productLine ? productLine.replace(/^商品[^：:]*[：:]\s*/, "") : "",
-      productUrl: productLink ? new URL(productLink.getAttribute("href"), resultUrl).href : "",
+      productUrl: productLink ? absoluteUrl(productLink.getAttribute("href"), resultUrl) : "",
       shopUrl: absoluteShopUrl,
       shopName
     };
@@ -929,6 +996,7 @@
   }
 
   function fillDefaultQueryPassword(root = document) {
+    if (!DEFAULT_QUERY_PASSWORD) return;
     const scope = root.querySelectorAll ? root : document;
     const inputs = root.matches?.("input") ? [root] : [];
     inputs.push(...Array.from(scope.querySelectorAll("input")));
@@ -950,6 +1018,7 @@
   }
 
   function startDefaultPasswordAutoFill() {
+    if (!DEFAULT_QUERY_PASSWORD) return;
     if (passwordFillTimer) return;
     passwordFillTimer = window.setInterval(() => fillDefaultQueryPassword(), 500);
   }
@@ -965,20 +1034,177 @@
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function enhancePage() {
-    if (!isOrderPageLike()) {
-      removeEnhancements();
-      return;
-    }
-    collectOrderRows().forEach((row) => {
-      const info = extractOrderInfo(row);
-      if (!info) return;
-      row.setAttribute(ENHANCED_ATTR, "true");
-      renderOrderEnhancement(row, info);
-    });
+  function getWatchPageType() {
+    if (document.body?.dataset.ldxpWatchFixture) return document.body.dataset.ldxpWatchFixture;
+    if (location.pathname.startsWith("/item/")) return "product";
+    if (location.pathname.startsWith("/shop/")) return "shop";
+    return "link";
   }
 
-  function removeEnhancements() {
+  function getWatchPageTitle() {
+    const selectors = [
+      "[data-product-name]",
+      "[data-title]",
+      ".goods-name",
+      ".goods-title",
+      ".product-name",
+      ".product-title",
+      ".shop-name",
+      ".shop-title",
+      "h1",
+      "h2"
+    ];
+    for (const selector of selectors) {
+      const element = document.querySelector(selector);
+      const text = normalizeWhitespace(element?.getAttribute("data-product-name") || element?.getAttribute("data-title") || getElementText(element));
+      if (text) return text;
+    }
+
+    const title = normalizeWhitespace(document.title).replace(/[-|_]?链动小铺.*$/i, "").trim();
+    if (title) return title;
+
+    const slug = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() || "");
+    return slug ? `${getWatchPageType() === "shop" ? "店铺" : "商品"} ${slug}` : "当前链接";
+  }
+
+  function getCurrentWatchBaseRecord() {
+    const type = getWatchPageType();
+    const url = safeUrl(location.href);
+    const name = getWatchPageTitle();
+    const record = {
+      type,
+      source: "manual",
+      sourceName: "手动加入",
+      name,
+      url,
+      lastCheckedAt: new Date().toISOString()
+    };
+
+    if (type === "shop") {
+      record.shopName = name;
+      record.shopUrl = url;
+      record.status = "unknown";
+      record.availabilityLabel = "店铺已收集，商品库存以刷新结果为准";
+      record.products = [];
+    } else if (type === "product") {
+      record.productName = name;
+      record.itemUrl = url;
+      record.status = "unknown";
+      record.availabilityLabel = "已收集，库存需打开确认";
+    }
+
+    record.id = window.LdxpStorage.getWatchItemId(record);
+    return record;
+  }
+
+  async function buildCurrentWatchRecord() {
+    const base = getCurrentWatchBaseRecord();
+    if (base.type !== "product") return base;
+
+    const snapshot = await fetchProductSnapshot(base.url);
+    const record = {
+      ...base,
+      ...snapshot,
+      type: "product",
+      source: "manual",
+      sourceName: "手动加入",
+      lastCheckedAt: new Date().toISOString()
+    };
+    record.url = safeUrl(record.itemUrl || record.url);
+    record.id = window.LdxpStorage.getWatchItemId(record);
+    return record;
+  }
+
+  function renderWatchPanel() {
+    if (!isWatchablePageLike()) {
+      removeWatchPanel();
+      return;
+    }
+
+    if (!watchPanel) {
+      watchPanel = document.createElement("aside");
+      watchPanel.className = "ldxp-watch-panel";
+      watchPanel.setAttribute("aria-label", "LDXP 收集");
+      document.body.appendChild(watchPanel);
+    }
+
+    const base = getCurrentWatchBaseRecord();
+    const typeLabel = base.type === "shop" ? "店铺" : "商品";
+    watchPanel.innerHTML = `
+      <div class="ldxp-watch-panel__title">LDXP 收集</div>
+      <div class="ldxp-watch-panel__body">
+        <span class="ldxp-watch-panel__type">${typeLabel}</span>
+        <strong title="${escapeHtml(base.name)}">${escapeHtml(base.name)}</strong>
+      </div>
+      <div class="ldxp-watch-panel__actions">
+        <button type="button" class="ldxp-button ldxp-button--primary" data-ldxp-save-watch>加入收集</button>
+      </div>
+      <p class="ldxp-watch-panel__status" data-ldxp-watch-status>未加入本地收集。</p>
+    `;
+
+    watchPanel.querySelector("[data-ldxp-save-watch]").addEventListener("click", saveCurrentWatchRecord);
+    updateWatchPanelSavedState(base.id);
+  }
+
+  async function updateWatchPanelSavedState(id) {
+    if (!watchPanel || !id) return;
+    try {
+      const items = await window.LdxpStorage.getWatchItems();
+      const saved = Boolean(items[id]);
+      const button = watchPanel.querySelector("[data-ldxp-save-watch]");
+      const status = watchPanel.querySelector("[data-ldxp-watch-status]");
+      if (button) button.textContent = saved ? "更新收集" : "加入收集";
+      if (status && saved) status.textContent = "已在本地收集清单中。";
+    } catch (_error) {
+      // Storage failures are surfaced when the user explicitly saves.
+    }
+  }
+
+  async function saveCurrentWatchRecord() {
+    const status = watchPanel?.querySelector("[data-ldxp-watch-status]");
+    const button = watchPanel?.querySelector("[data-ldxp-save-watch]");
+    if (status) status.textContent = "正在识别当前链接...";
+    if (button) button.disabled = true;
+
+    try {
+      const record = await buildCurrentWatchRecord();
+      await window.LdxpStorage.saveWatchItem(record);
+      if (status) {
+        status.textContent =
+          record.type === "product"
+            ? "已加入本地收集。价格已记录，库存以刷新快照或原链接为准。"
+            : "已加入本地收集。";
+      }
+      if (button) button.textContent = "更新收集";
+    } catch (error) {
+      if (status) status.textContent = error.message || "加入收集失败。";
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  function removeWatchPanel() {
+    if (!watchPanel) return;
+    watchPanel.remove();
+    watchPanel = null;
+  }
+
+  function enhancePage() {
+    if (isOrderPageLike()) {
+      collectOrderRows().forEach((row) => {
+        const info = extractOrderInfo(row);
+        if (!info) return;
+        row.setAttribute(ENHANCED_ATTR, "true");
+        renderOrderEnhancement(row, info);
+      });
+    } else {
+      removeOrderEnhancements();
+    }
+
+    renderWatchPanel();
+  }
+
+  function removeOrderEnhancements() {
     document.querySelectorAll(".ldxp-order-panel").forEach((panel) => {
       const cell = panel.closest(".ldxp-enhancement-cell");
       if (cell && cell.children.length === 1) {
@@ -995,21 +1221,28 @@
     }
   }
 
+  function removeEnhancements() {
+    removeOrderEnhancements();
+    removeWatchPanel();
+  }
+
   function scheduleEnhance() {
     clearTimeout(enhanceTimer);
     enhanceTimer = setTimeout(enhancePage, 120);
   }
 
   async function start() {
-    if (!window.LdxpStorage || !isOrderPageLike()) return;
-    orders = await window.LdxpStorage.getOrders();
-    const sanitized = sanitizeStoredOrdersForPrivacy(orders);
-    if (sanitized.changed) {
-      orders = sanitized.orders;
-      await window.LdxpStorage.setOrders(orders);
+    if (!window.LdxpStorage || !isSupportedPageLike()) return;
+    if (isOrderPageLike()) {
+      orders = await window.LdxpStorage.getOrders();
+      const sanitized = sanitizeStoredOrdersForPrivacy(orders);
+      if (sanitized.changed) {
+        orders = sanitized.orders;
+        await window.LdxpStorage.setOrders(orders);
+      }
+      fillDefaultQueryPassword();
+      startDefaultPasswordAutoFill();
     }
-    fillDefaultQueryPassword();
-    startDefaultPasswordAutoFill();
     enhancePage();
     refreshOrderMetadata();
     observer = new MutationObserver((mutations) => {
@@ -1017,21 +1250,30 @@
       mutations.forEach((mutation) => {
         Array.from(mutation.addedNodes).forEach((node) => {
           if (node.nodeType !== Node.ELEMENT_NODE) return;
-          if (!node.closest?.(".ldxp-drawer") && !node.closest?.(".ldxp-order-panel")) shouldEnhance = true;
-          fillDefaultQueryPassword(node);
+          if (
+            !node.closest?.(".ldxp-drawer") &&
+            !node.closest?.(".ldxp-order-panel") &&
+            !node.closest?.(".ldxp-watch-panel")
+          ) {
+            shouldEnhance = true;
+          }
+          if (isOrderPageLike()) fillDefaultQueryPassword(node);
         });
       });
       if (shouldEnhance) scheduleEnhance();
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
-    routeTimer = window.setInterval(() => {
+    routeTimer = window.setInterval(async () => {
       if (location.href === lastUrl) return;
       lastUrl = location.href;
       orderMetadata = {};
       orderMetadataKey = "";
       orderMetadataPromise = null;
-      fillDefaultQueryPassword();
+      if (isOrderPageLike()) {
+        orders = await window.LdxpStorage.getOrders();
+        fillDefaultQueryPassword();
+      }
       scheduleEnhance();
       refreshOrderMetadata(true);
     }, 500);

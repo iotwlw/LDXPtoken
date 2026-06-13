@@ -1,8 +1,12 @@
 (function initLdxpStorage(global) {
   "use strict";
 
-  const STORAGE_KEY = "orders";
-  const FALLBACK_KEY = "ldxp-order-registrar";
+  const ORDERS_KEY = "orders";
+  const WATCH_ITEMS_KEY = "watchItems";
+  const FALLBACK_KEYS = {
+    [ORDERS_KEY]: "ldxp-order-registrar",
+    [WATCH_ITEMS_KEY]: "ldxp-watch-items"
+  };
 
   function hasChromeStorage() {
     return Boolean(
@@ -17,44 +21,52 @@
     return JSON.parse(JSON.stringify(value || {}));
   }
 
-  function localFallbackRead() {
+  function localFallbackRead(key) {
     try {
-      const raw = global.localStorage && global.localStorage.getItem(FALLBACK_KEY);
+      const raw = global.localStorage && global.localStorage.getItem(FALLBACK_KEYS[key]);
       return raw ? JSON.parse(raw) : {};
     } catch (_error) {
       return {};
     }
   }
 
-  function localFallbackWrite(orders) {
+  function localFallbackWrite(key, value) {
     if (!global.localStorage) return Promise.resolve();
-    global.localStorage.setItem(FALLBACK_KEY, JSON.stringify(orders || {}));
+    global.localStorage.setItem(FALLBACK_KEYS[key], JSON.stringify(value || {}));
     return Promise.resolve();
   }
 
-  function chromeGet() {
+  function chromeGet(key) {
     return new Promise((resolve) => {
-      global.chrome.storage.local.get({ [STORAGE_KEY]: {} }, (result) => {
-        resolve(result && result[STORAGE_KEY] ? result[STORAGE_KEY] : {});
+      global.chrome.storage.local.get({ [key]: {} }, (result) => {
+        resolve(result && result[key] ? result[key] : {});
       });
     });
   }
 
-  function chromeSet(orders) {
+  function chromeSet(key, value) {
     return new Promise((resolve) => {
-      global.chrome.storage.local.set({ [STORAGE_KEY]: orders || {} }, resolve);
+      global.chrome.storage.local.set({ [key]: value || {} }, resolve);
     });
   }
 
+  async function getBucket(key) {
+    if (hasChromeStorage()) return clone(await chromeGet(key));
+    return clone(localFallbackRead(key));
+  }
+
+  async function setBucket(key, value) {
+    const nextValue = clone(value);
+    if (hasChromeStorage()) return chromeSet(key, nextValue);
+    return localFallbackWrite(key, nextValue);
+  }
+
   async function getOrders() {
-    if (hasChromeStorage()) return clone(await chromeGet());
-    return clone(localFallbackRead());
+    return getBucket(ORDERS_KEY);
   }
 
   async function setOrders(orders) {
-    const nextOrders = clone(orders);
-    if (hasChromeStorage()) return chromeSet(nextOrders);
-    return localFallbackWrite(nextOrders);
+    return setBucket(ORDERS_KEY, orders);
   }
 
   async function saveOrder(order) {
@@ -85,10 +97,102 @@
     return orders;
   }
 
+  function normalizeUrl(value) {
+    const trimmed = String(value || "").trim();
+    if (!trimmed) return "";
+    try {
+      const url = new URL(trimmed);
+      const isAllowedProtocol =
+        url.protocol === "https:" || url.protocol === "http:" || (global.location && global.location.protocol === "file:" && url.protocol === "file:");
+      if (!isAllowedProtocol) return "";
+      url.hash = "";
+      if (url.pathname !== "/") url.pathname = url.pathname.replace(/\/+$/, "");
+      return url.href;
+    } catch (_error) {
+      return "";
+    }
+  }
+
+  function getWatchItemId(item) {
+    const type = item && item.type ? String(item.type) : "link";
+    const url = normalizeUrl(item && (item.url || item.itemUrl || item.shopUrl));
+    if (url) return `${type}:${url.toLowerCase()}`;
+    return item && item.id ? String(item.id) : "";
+  }
+
+  async function getWatchItems() {
+    return getBucket(WATCH_ITEMS_KEY);
+  }
+
+  async function setWatchItems(items) {
+    return setBucket(WATCH_ITEMS_KEY, items);
+  }
+
+  async function saveWatchItem(item) {
+    if (!item) {
+      throw new Error("保存关注失败：缺少关注内容");
+    }
+
+    const id = item.id || getWatchItemId(item);
+    if (!id) {
+      throw new Error("保存关注失败：缺少链接");
+    }
+
+    const items = await getWatchItems();
+    const existing = items[id] || {};
+    const now = new Date().toISOString();
+
+    items[id] = {
+      ...existing,
+      ...item,
+      id,
+      createdAt: existing.createdAt || item.createdAt || now,
+      updatedAt: now
+    };
+
+    await setWatchItems(items);
+    return items[id];
+  }
+
+  async function saveWatchItems(nextItems) {
+    const items = await getWatchItems();
+    const now = new Date().toISOString();
+
+    (Array.isArray(nextItems) ? nextItems : []).forEach((item) => {
+      const id = item && (item.id || getWatchItemId(item));
+      if (!id) return;
+
+      const existing = items[id] || {};
+      items[id] = {
+        ...existing,
+        ...item,
+        id,
+        createdAt: existing.createdAt || item.createdAt || now,
+        updatedAt: now
+      };
+    });
+
+    await setWatchItems(items);
+    return items;
+  }
+
+  async function deleteWatchItem(id) {
+    const items = await getWatchItems();
+    delete items[id];
+    await setWatchItems(items);
+    return items;
+  }
+
   global.LdxpStorage = {
     getOrders,
     setOrders,
     saveOrder,
-    deleteOrder
+    deleteOrder,
+    getWatchItems,
+    setWatchItems,
+    saveWatchItem,
+    saveWatchItems,
+    deleteWatchItem,
+    getWatchItemId
   };
 })(window);

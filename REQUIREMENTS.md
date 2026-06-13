@@ -2,6 +2,8 @@
 
 更新时间：2026-06-04
 
+补充更新：2026-06-13
+
 ## 1. 背景
 
 用户在 `https://pay.ldxp.cn/order` 查看链动小铺订单。当前需要把订单和店铺信息登记下来，用于后续复购判断和店铺表现比较。
@@ -43,6 +45,38 @@
 - 根据订单日期和过期时间计算有效天数
 - 按店铺统计购买次数、最近购买时间、平均有效天数
 - 通过店铺表现辅助复购决策
+
+### 2.3 收集清单与可买快照
+
+用户希望把常用店铺、商品链接和公开收集站里的商家初始化到本地，按需查看当前可买状态和 GPT/Codex 最低价格。
+
+第一阶段范围：
+
+- 从 `https://ldxp.qizhang.org/api/shops` 拉取公开收录的店铺、商品、价格、库存、销量和更新时间
+- 将公开收集站里的店铺和商品初始化到本地收集清单
+- 在链动小铺商品页和店铺页提供“加入收集”入口
+- 弹窗打开或手动刷新时更新收集站快照
+- 点击插件图标打开扩展内宽屏看板，而不是依赖窄弹窗展示比价
+- 看板按固定分类展示每个分类下有库存商品的最低价格和购买链接
+- 固定分类包括 GPT Free/日抛、GPT Plus、GPT Team、GPT 充值、接码、Claude、中转/额度、Gemini、其它
+- 商品列表和最低价计算过滤掉缺货商品，只使用库存大于 0 的商品
+- 缺货商品单独列出原链接，方便用户回查是否补货
+- 支持把收集店铺标记为重点关注，并切换为只在重点店铺范围内计算分类最低价
+- 支持为收集店铺保存本地匿名 1-5 分评分，用于首屏排序和复购判断
+- 不做自动提醒、系统通知、弹窗打扰或后台轮询
+
+评分只保存在本地，不上传身份、评论或评分明细。
+
+### 2.4 独立静态网页
+
+除 Chrome 插件看板外，需提供一个可单独部署的静态网页版本：
+
+- 位于 `web/` 目录，不依赖 `manifest.json`、`chrome.storage` 或内容脚本
+- 内置 `web/data/shops.json` 静态快照，保证首次打开不是空页面
+- 进入网页后直接展示分类最低价、当前分类商品和常关注卖家
+- 使用浏览器 `localStorage` 保存公开数据缓存、关注卖家和匿名评分
+- 支持从公开收集站刷新，也支持导入同结构 JSON 离线查看
+- 保持缺货商品单独列出，且缺货商品不参与最低价计算
 
 ## 3. 推荐产品形态
 
@@ -192,6 +226,47 @@ https://pay.ldxp.cn/order/result/LD260603L73MDV
 }
 ```
 
+新增收集清单存储结构：
+
+```json
+{
+  "watchItems": {
+    "product:https://pay.ldxp.cn/item/qmyhz0": {
+      "id": "product:https://pay.ldxp.cn/item/qmyhz0",
+      "type": "product",
+      "source": "ldxp.qizhang.org",
+      "sourceName": "卡网店铺收录",
+      "name": "OpenAI Codex 手机接码（质保1次成功接码）",
+      "url": "https://pay.ldxp.cn/item/qmyhz0",
+      "itemUrl": "https://pay.ldxp.cn/item/qmyhz0",
+      "shopName": "Alexander",
+      "shopUrl": "https://pay.ldxp.cn/shop/A527DVFS",
+      "group": "GPT/Codex",
+      "category": "接码codex、pp和虚拟卡",
+      "price": 2.2,
+      "stockCount": 327,
+      "salesCount": 0,
+      "status": "in_stock",
+      "availabilityLabel": "有货",
+      "sourceUpdatedAt": "2026-06-13T08:17:40.571Z",
+      "lastCheckedAt": "2026-06-13T08:30:00.000Z",
+      "createdAt": "2026-06-13T08:30:00.000Z",
+      "updatedAt": "2026-06-13T08:30:00.000Z"
+    }
+  }
+}
+```
+
+店铺类型的 `watchItems` 可额外保存：
+
+```json
+{
+  "anonymousRating": 4,
+  "anonymousRatedAt": "2026-06-13T08:45:00.000Z",
+  "focused": true
+}
+```
+
 注意：
 
 - 不使用 `chrome.storage.sync` 保存卡密
@@ -265,7 +340,7 @@ Chrome 插件需要：
 ```json
 {
   "permissions": ["storage"],
-  "host_permissions": ["https://pay.ldxp.cn/*"]
+  "host_permissions": ["https://pay.ldxp.cn/*", "https://ldxp.qizhang.org/*"]
 }
 ```
 
@@ -281,6 +356,9 @@ Chrome 插件需要：
 - 卡密结果页请求失败
 - 卡密结果页没有可解析内容
 - 店铺链接为空
+- 收集站请求失败
+- 收集站返回空列表或字段缺失
+- 商品页无法识别库存，只能保存链接和基础信息
 - 用户填写的过期时间早于订单日期
 - 本地已有同订单ID记录
 
@@ -303,6 +381,14 @@ Chrome 插件需要：
 - 可以查看简单店铺表现统计
 - 可以导出 CSV 备份
 - 卡密数据不上传到云端
+- 可以从公开收集站初始化店铺和商品快照
+- 可以在商品页或店铺页把当前链接加入本地收集清单
+- 可以在弹窗看到当前有库存 GPT/Codex 商品的最低价格和链接
+- 可以在看板首屏看到关注品类和常关注卖家
+- 可以为收集店铺保存本地匿名评分
+- 可以单独查看缺货商品链接
+- 不把查询密码硬编码进扩展源码
+- 不出现自动提醒、通知或后台弹窗
 
 ## 13. 第一版实施顺序
 

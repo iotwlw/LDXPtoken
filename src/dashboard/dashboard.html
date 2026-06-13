@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LDXP Token 看板</title>
+    <link rel="stylesheet" href="dashboard.css">
+  </head>
+  <body>
+    <main class="dashboard-shell">
+      <header class="topbar">
+        <div>
+          <h1>LDXP Token 看板</h1>
+          <p>分类最低价、库存快照和购买记录</p>
+        </div>
+        <div class="topbar__actions">
+          <span class="sync-status" data-source-status>正在读取本地快照...</span>
+          <label class="focus-toggle">
+            <input type="checkbox" data-focus-only>
+            <span>只看重点店铺</span>
+          </label>
+          <button class="secondary-button" type="button" data-open-order>订单页</button>
+          <button class="secondary-button" type="button" data-export>导出订单 CSV</button>
+          <button class="primary-button" type="button" data-refresh>刷新收集站</button>
+        </div>
+      </header>
+
+      <section class="metric-strip" aria-label="总览">
+        <div>
+          <span>收集店铺</span>
+          <strong data-total-watch-shops>0</strong>
+        </div>
+        <div>
+          <span>收集商品</span>
+          <strong data-total-watch-products>0</strong>
+        </div>
+        <div>
+          <span>有货商品</span>
+          <strong data-total-in-stock>0</strong>
+        </div>
+        <div>
+          <span>缺货链接</span>
+          <strong data-total-out-of-stock>0</strong>
+        </div>
+        <div>
+          <span>订单记录</span>
+          <strong data-total-orders>0</strong>
+        </div>
+      </section>
+
+      <section class="workspace">
+        <aside class="sidebar" aria-label="固定分类">
+          <div class="section-heading">
+            <h2>分类最低价</h2>
+            <span>按有库存商品计算</span>
+          </div>
+          <div class="category-list" data-category-list></div>
+        </aside>
+
+        <section class="main-panel">
+          <div class="section-heading">
+            <div>
+              <h2 data-active-category-title>GPT Plus</h2>
+              <p data-active-category-summary>当前分类最低价</p>
+            </div>
+            <label class="search-field">
+              <span>筛选</span>
+              <input type="search" data-product-query placeholder="商品、店铺、关键词">
+            </label>
+          </div>
+
+          <div class="best-line" data-best-offer></div>
+
+          <div class="product-table-shell">
+            <table class="product-table">
+              <thead>
+                <tr>
+                  <th>商品</th>
+                  <th>价格</th>
+                  <th>库存</th>
+                  <th>店铺</th>
+                  <th>更新</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody data-product-table></tbody>
+            </table>
+            <p class="empty-state" data-product-empty hidden>当前分类暂无有货商品。</p>
+          </div>
+        </section>
+
+        <aside class="seller-rail" aria-label="常关注卖家">
+          <div class="section-heading">
+            <h2>常关注卖家</h2>
+            <span>本地匿名评分</span>
+          </div>
+          <div class="compact-list" data-priority-shop-list></div>
+          <p class="empty-state" data-priority-shop-empty hidden>还没有重点或收集店铺。</p>
+        </aside>
+      </section>
+
+      <section class="lower-grid">
+        <section class="panel">
+          <div class="section-heading">
+            <h2>缺货链接</h2>
+            <span>保留原链接方便回查</span>
+          </div>
+          <div class="compact-list" data-out-of-stock-list></div>
+          <p class="empty-state" data-out-of-stock-empty hidden>当前没有已知缺货链接。</p>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <h2>购买店铺表现</h2>
+            <span>来自本地订单记录</span>
+          </div>
+          <div class="compact-list" data-order-shop-list></div>
+          <p class="empty-state" data-order-shop-empty hidden>还没有已登记的店铺数据。</p>
+        </section>
+      </section>
+    </main>
+
+    <script src="../common/storage.js"></script>
+    <script src="dashboard.js"></script>
+  </body>
+</html>

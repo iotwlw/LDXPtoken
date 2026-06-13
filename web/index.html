@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LDXP Cheap Finder</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div>
+          <h1>LDXP Cheap Finder</h1>
+          <p>分类最低价、库存状态和常关注卖家</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="sync-status" data-status>正在读取本地缓存...</span>
+          <label class="toggle">
+            <input type="checkbox" data-focus-only>
+            <span>只看关注卖家</span>
+          </label>
+          <button class="secondary-button" type="button" data-import>导入 JSON</button>
+          <button class="primary-button" type="button" data-refresh>刷新</button>
+          <input type="file" accept="application/json,.json" data-import-file hidden>
+        </div>
+      </header>
+
+      <section class="metric-strip" aria-label="总览">
+        <div>
+          <span>店铺</span>
+          <strong data-total-shops>0</strong>
+        </div>
+        <div>
+          <span>商品</span>
+          <strong data-total-products>0</strong>
+        </div>
+        <div>
+          <span>有货</span>
+          <strong data-total-in-stock>0</strong>
+        </div>
+        <div>
+          <span>缺货链接</span>
+          <strong data-total-out-of-stock>0</strong>
+        </div>
+      </section>
+
+      <section class="workspace">
+        <aside class="panel category-panel" aria-label="分类最低价">
+          <div class="section-heading">
+            <h2>分类最低价</h2>
+            <span>只按有货商品计算</span>
+          </div>
+          <div class="category-list" data-category-list></div>
+        </aside>
+
+        <section class="panel product-panel">
+          <div class="section-heading section-heading--with-search">
+            <div>
+              <h2 data-active-title>GPT Plus</h2>
+              <span data-active-summary>按价格从低到高</span>
+            </div>
+            <label class="search-field">
+              <span>筛选</span>
+              <input type="search" data-query placeholder="商品、店铺、GBD、Plus">
+            </label>
+          </div>
+
+          <div class="best-offer" data-best-offer></div>
+
+          <div class="table-shell">
+            <table>
+              <thead>
+                <tr>
+                  <th>商品</th>
+                  <th>价格</th>
+                  <th>库存</th>
+                  <th>店铺</th>
+                  <th>更新</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody data-product-table></tbody>
+            </table>
+            <p class="empty-state" data-product-empty hidden>当前分类暂无有货商品。</p>
+          </div>
+        </section>
+
+        <aside class="panel seller-panel" aria-label="常关注卖家">
+          <div class="section-heading">
+            <h2>常关注卖家</h2>
+            <span>评分仅保存在本机</span>
+          </div>
+          <div class="seller-list" data-seller-list></div>
+          <p class="empty-state" data-seller-empty hidden>暂无店铺数据。</p>
+        </aside>
+      </section>
+
+      <section class="lower-grid">
+        <section class="panel">
+          <div class="section-heading">
+            <h2>缺货链接</h2>
+            <span>保留原链接，方便回查补货</span>
+          </div>
+          <div class="link-list" data-out-list></div>
+          <p class="empty-state" data-out-empty hidden>当前没有已知缺货链接。</p>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <h2>数据来源</h2>
+            <span>静态网页，本地缓存</span>
+          </div>
+          <div class="source-notes">
+            <p>默认读取公开收集站，成功后缓存到本机。导入 JSON 可使用同结构的 <code>shops</code> 数据离线查看。</p>
+            <p>卖家关注和匿名评分只写入当前浏览器的 <code>localStorage</code>。</p>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>

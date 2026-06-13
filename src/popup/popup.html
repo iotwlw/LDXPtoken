@@ -11,7 +11,7 @@
       <header class="popup-header">
         <div>
           <h1>订单登记</h1>
-          <p>店铺表现与本地备份</p>
+          <p>收集清单、价格快照与本地备份</p>
         </div>
         <button class="icon-button" type="button" data-refresh title="刷新">↻</button>
       </header>
@@ -26,13 +26,38 @@
           <strong data-total-shops>0</strong>
         </div>
         <div class="metric">
-          <span class="metric__label">平均有效</span>
-          <strong data-average-days>-</strong>
+          <span class="metric__label">收集商品</span>
+          <strong data-total-watch-products>0</strong>
+        </div>
+        <div class="metric">
+          <span class="metric__label">最低 GPT</span>
+          <strong data-lowest-gpt>-</strong>
         </div>
       </section>
 
       <section class="toolbar">
         <button class="primary-button" type="button" data-export>导出 CSV</button>
+        <button class="plain-button" type="button" data-sync-directory>刷新收集站</button>
+      </section>
+
+      <section class="watch-section">
+        <div class="section-heading">
+          <h2>GPT/Codex 可买快照</h2>
+          <span data-source-status></span>
+        </div>
+        <div class="best-offer" data-best-offer></div>
+        <label class="filter-field">
+          筛选
+          <input type="search" data-watch-query placeholder="GPT、Codex、Plus、接码">
+        </label>
+        <div class="watch-list" data-watch-list></div>
+        <p class="empty-state" data-watch-empty hidden>还没有可显示的商品快照。</p>
+      </section>
+
+      <section class="watch-section">
+        <h2>收集店铺</h2>
+        <div class="watch-list" data-watch-shop-list></div>
+        <p class="empty-state" data-watch-shop-empty hidden>还没有收集店铺。</p>
       </section>
 
       <section class="shop-section">
