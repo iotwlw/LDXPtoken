@@ -24,6 +24,32 @@
         font-size: 24px;
       }
 
+      .query-form {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin: 0 0 18px;
+        padding: 16px;
+        background: #ffffff;
+        border: 1px solid #d6e0e8;
+      }
+
+      .query-form label {
+        display: grid;
+        gap: 6px;
+        color: #596b7a;
+        font-size: 12px;
+      }
+
+      .query-form input {
+        min-width: 0;
+        padding: 8px 10px;
+        color: #17202a;
+        border: 1px solid #b9c8d6;
+        border-radius: 6px;
+        font: inherit;
+      }
+
       table {
         width: 100%;
         border-collapse: collapse;
@@ -49,6 +75,21 @@
   <body>
     <main>
       <h1>订单列表</h1>
+      <form class="query-form" action="./order-page.html">
+        <label>
+          订单查询
+          <input name="keywords" placeholder="订单号 / 编码 / 手机号" autocomplete="off">
+        </label>
+        <label>
+          查询密码
+          <input name="ticket" type="password" placeholder="查询密码" autocomplete="off">
+        </label>
+        <label>
+          验证码
+          <input name="captcha" placeholder="验证码" autocomplete="off">
+        </label>
+        <button type="submit">查询</button>
+      </form>
       <table>
         <thead>
           <tr>

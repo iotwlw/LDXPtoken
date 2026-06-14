@@ -3,9 +3,11 @@
 
   const ORDERS_KEY = "orders";
   const WATCH_ITEMS_KEY = "watchItems";
+  const QUERY_ASSIST_KEY = "queryAssist";
   const FALLBACK_KEYS = {
     [ORDERS_KEY]: "ldxp-order-registrar",
-    [WATCH_ITEMS_KEY]: "ldxp-watch-items"
+    [WATCH_ITEMS_KEY]: "ldxp-watch-items",
+    [QUERY_ASSIST_KEY]: "ldxp-query-assist"
   };
 
   function hasChromeStorage() {
@@ -183,6 +185,36 @@
     return items;
   }
 
+  async function getQueryAssist() {
+    return getBucket(QUERY_ASSIST_KEY);
+  }
+
+  async function setQueryAssist(settings) {
+    return setBucket(QUERY_ASSIST_KEY, settings);
+  }
+
+  async function saveQueryAssist(values) {
+    const existing = await getQueryAssist();
+    const next = { ...existing };
+    const now = new Date().toISOString();
+    let changed = false;
+
+    ["keywords", "ticket"].forEach((key) => {
+      if (!Object.prototype.hasOwnProperty.call(values || {}, key)) return;
+      const value = String(values[key] || "").trim();
+      if (!value || next[key] === value) return;
+      next[key] = value;
+      changed = true;
+    });
+
+    if (!changed) return existing;
+
+    next.createdAt = existing.createdAt || now;
+    next.updatedAt = now;
+    await setQueryAssist(next);
+    return next;
+  }
+
   global.LdxpStorage = {
     getOrders,
     setOrders,
@@ -193,6 +225,9 @@
     saveWatchItem,
     saveWatchItems,
     deleteWatchItem,
-    getWatchItemId
+    getWatchItemId,
+    getQueryAssist,
+    setQueryAssist,
+    saveQueryAssist
   };
 })(window);

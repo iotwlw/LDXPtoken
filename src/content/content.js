@@ -7,18 +7,22 @@
   const ORDER_ID_RE = /\bLD\d{6}[A-Z0-9]{5,}\b/i;
   const DATE_RE = /(20\d{2})[-/年](\d{1,2})[-/月](\d{1,2})(?:日)?(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/;
   const ENHANCED_ATTR = "data-ldxp-enhanced";
-  const DEFAULT_QUERY_PASSWORD = "";
+  const QUERY_ASSIST_INPUT_SELECTOR = "input:not([type='hidden']):not([type='checkbox']):not([type='radio']), textarea";
 
   let orders = {};
   let orderMetadata = {};
   let orderMetadataKey = "";
   let orderMetadataPromise = null;
+  let queryAssist = {};
+  let queryAssistPromise = null;
+  let queryAssistSaveTimer = null;
+  let pendingQueryAssistValues = {};
   let activeOrder = null;
   let drawer = null;
   let watchPanel = null;
   let observer = null;
   let enhanceTimer = null;
-  let passwordFillTimer = null;
+  let queryAssistFillTimer = null;
   let routeTimer = null;
   let lastUrl = location.href;
 
@@ -795,9 +799,12 @@
     };
 
     try {
-      add(DEFAULT_QUERY_PASSWORD);
+      add(queryAssist.keywords);
+      add(queryAssist.ticket);
       const keyword = new URL(location.href).searchParams.get("keywords");
+      const ticket = new URL(location.href).searchParams.get("ticket");
       add(keyword);
+      add(ticket);
     } catch (_error) {
       // No-op: privacy filtering is best-effort when the page URL is not parseable.
     }
@@ -995,37 +1002,190 @@
     )}:${pad(date.getSeconds())}`;
   }
 
-  function fillDefaultQueryPassword(root = document) {
-    if (!DEFAULT_QUERY_PASSWORD) return;
+  function normalizeQueryAssistValue(value) {
+    const trimmed = normalizeWhitespace(value);
+    if (!trimmed || /[\r\n]/.test(trimmed) || /[<>]/.test(trimmed) || trimmed.length > 128) return "";
+    return trimmed;
+  }
+
+  function normalizeQueryAssistSettings(settings) {
+    return {
+      keywords: normalizeQueryAssistValue(settings && settings.keywords),
+      ticket: normalizeQueryAssistValue(settings && settings.ticket)
+    };
+  }
+
+  function getLabelledByText(input) {
+    return String(input.getAttribute("aria-labelledby") || "")
+      .split(/\s+/)
+      .map((id) => normalizeWhitespace(document.getElementById(id)?.textContent))
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  function getQueryAssistDescriptor(input) {
+    return [
+      input.getAttribute("placeholder"),
+      input.getAttribute("aria-label"),
+      input.getAttribute("autocomplete"),
+      input.getAttribute("name"),
+      input.id,
+      getLabelledByText(input),
+      input.closest("label")?.textContent
+    ]
+      .map((part) => normalizeWhitespace(part))
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  function getQueryAssistFieldKind(input) {
+    if (!input || input.closest(".ldxp-drawer, .ldxp-order-panel, .ldxp-watch-panel")) return "";
+
+    const type = String(input.getAttribute("type") || "").toLowerCase();
+    if (["button", "submit", "reset", "file", "image", "checkbox", "radio", "hidden"].includes(type)) return "";
+
+    const descriptor = getQueryAssistDescriptor(input);
+    if (!descriptor) return "";
+    if (/(验证码|校验码|captcha|otp|one-time|动态码|短信码|图形码)/i.test(descriptor) && !/(查询密码|安全密码|查看卡密|密码)/.test(descriptor)) {
+      return "";
+    }
+
+    if (/(^|\b)(ticket|password|passwd|pwd)(\b|$)|安全密码|查询密码|访问密码|查看卡密|取卡密码/.test(descriptor)) {
+      return "ticket";
+    }
+
+    if (
+      /(^|\b)(keywords?|keyword|query|search|mobile|phone)(\b|$)|订单查询|查询内容|查询账号|订单号|订单编号|订单ID|订单编码|编码|编号|手机号|手机号码|联系电话|手机|号码|账号/.test(
+        descriptor
+      )
+    ) {
+      return "keywords";
+    }
+
+    return "";
+  }
+
+  function isLikelyQueryAssistValue(kind, value) {
+    if (!kind || !value || value.length < 4 || value.length > 128) return false;
+    if (kind === "keywords" && /^[0-9A-Za-z_-]{4,}$/.test(value)) return true;
+    if (kind === "keywords" && /^1[3-9]\d{9}$/.test(value)) return true;
+    return kind === "ticket";
+  }
+
+  function collectQueryAssistInputs(root = document) {
     const scope = root.querySelectorAll ? root : document;
-    const inputs = root.matches?.("input") ? [root] : [];
-    inputs.push(...Array.from(scope.querySelectorAll("input")));
-    inputs.forEach((input) => {
-      const descriptor = [
-        input.getAttribute("placeholder"),
-        input.getAttribute("aria-label"),
-        input.getAttribute("name"),
-        input.id,
-        input.closest("label")?.textContent
-      ].join(" ");
+    const inputs = root.matches?.(QUERY_ASSIST_INPUT_SELECTOR) ? [root] : [];
+    inputs.push(...Array.from(scope.querySelectorAll(QUERY_ASSIST_INPUT_SELECTOR)));
+    return Array.from(new Set(inputs));
+  }
 
-      if (!/(安全密码|查询密码|查看卡密)/.test(descriptor)) return;
-      if (/验证码/.test(descriptor) && !/(密码|卡密)/.test(descriptor)) return;
-      if (input.value) return;
+  async function loadQueryAssist() {
+    if (!queryAssistPromise) {
+      queryAssistPromise = window.LdxpStorage.getQueryAssist()
+        .then((settings) => {
+          queryAssist = normalizeQueryAssistSettings(settings);
+          return queryAssist;
+        })
+        .catch(() => {
+          queryAssist = {};
+          return queryAssist;
+        });
+    }
+    return queryAssistPromise;
+  }
 
-      setNativeInputValue(input, DEFAULT_QUERY_PASSWORD);
+  function queueQueryAssistSave(values) {
+    const nextValues = {};
+
+    Object.entries(values || {}).forEach(([kind, rawValue]) => {
+      const value = normalizeQueryAssistValue(rawValue);
+      if (!isLikelyQueryAssistValue(kind, value)) return;
+      if (queryAssist[kind] === value || pendingQueryAssistValues[kind] === value) return;
+      nextValues[kind] = value;
+    });
+
+    if (!Object.keys(nextValues).length) return;
+    pendingQueryAssistValues = { ...pendingQueryAssistValues, ...nextValues };
+    clearTimeout(queryAssistSaveTimer);
+    queryAssistSaveTimer = setTimeout(savePendingQueryAssistValues, 300);
+  }
+
+  async function savePendingQueryAssistValues() {
+    const values = pendingQueryAssistValues;
+    pendingQueryAssistValues = {};
+    if (!Object.keys(values).length) return;
+
+    try {
+      const saved = await window.LdxpStorage.saveQueryAssist(values);
+      queryAssist = normalizeQueryAssistSettings(saved);
+      queryAssistPromise = Promise.resolve(queryAssist);
+      fillRememberedQueryInputs();
+    } catch (_error) {
+      // Remembering the query inputs is a convenience feature; failure should not block the page.
+    }
+  }
+
+  function rememberQueryAssistFromInput(input) {
+    const kind = getQueryAssistFieldKind(input);
+    const value = normalizeQueryAssistValue(input && input.value);
+    if (!isLikelyQueryAssistValue(kind, value)) return;
+    queueQueryAssistSave({ [kind]: value });
+  }
+
+  function rememberQueryAssistFromUrl() {
+    try {
+      const params = new URL(location.href).searchParams;
+      queueQueryAssistSave({
+        keywords: params.get("keywords") || "",
+        ticket: params.get("ticket") || ""
+      });
+    } catch (_error) {
+      // No-op: URL parsing is best-effort for the local fixture and unusual browser states.
+    }
+  }
+
+  function attachQueryAssistListeners(root = document) {
+    collectQueryAssistInputs(root).forEach((input) => {
+      if (!getQueryAssistFieldKind(input) || input.dataset.ldxpQueryAssistAttached) return;
+      input.dataset.ldxpQueryAssistAttached = "true";
+      ["input", "change", "blur"].forEach((eventName) => {
+        input.addEventListener(eventName, () => rememberQueryAssistFromInput(input));
+      });
+      rememberQueryAssistFromInput(input);
     });
   }
 
-  function startDefaultPasswordAutoFill() {
-    if (!DEFAULT_QUERY_PASSWORD) return;
-    if (passwordFillTimer) return;
-    passwordFillTimer = window.setInterval(() => fillDefaultQueryPassword(), 500);
+  async function fillRememberedQueryInputs(root = document) {
+    if (!isOrderPageLike()) return;
+    await loadQueryAssist();
+
+    collectQueryAssistInputs(root).forEach((input) => {
+      const kind = getQueryAssistFieldKind(input);
+      const value = queryAssist[kind];
+      if (!value || !isLikelyQueryAssistValue(kind, value)) return;
+      if (input.value) return;
+      if (input.disabled || input.readOnly) return;
+      setNativeInputValue(input, value);
+    });
+  }
+
+  async function syncQueryAssist(root = document) {
+    if (!isOrderPageLike()) return;
+    await loadQueryAssist();
+    rememberQueryAssistFromUrl();
+    attachQueryAssistListeners(root);
+    fillRememberedQueryInputs(root);
+  }
+
+  function startQueryAssistAutoFill() {
+    if (queryAssistFillTimer) return;
+    queryAssistFillTimer = window.setInterval(() => syncQueryAssist(), 500);
   }
 
   function setNativeInputValue(input, value) {
     const valueSetter = Object.getOwnPropertyDescriptor(input, "value")?.set;
-    const prototypeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+    const prototype = input instanceof window.HTMLTextAreaElement ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+    const prototypeSetter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
     const setter = valueSetter || prototypeSetter;
     if (setter) setter.call(input, value);
     else input.value = value;
@@ -1240,8 +1400,8 @@
         orders = sanitized.orders;
         await window.LdxpStorage.setOrders(orders);
       }
-      fillDefaultQueryPassword();
-      startDefaultPasswordAutoFill();
+      await syncQueryAssist();
+      startQueryAssistAutoFill();
     }
     enhancePage();
     refreshOrderMetadata();
@@ -1257,7 +1417,7 @@
           ) {
             shouldEnhance = true;
           }
-          if (isOrderPageLike()) fillDefaultQueryPassword(node);
+          if (isOrderPageLike()) syncQueryAssist(node);
         });
       });
       if (shouldEnhance) scheduleEnhance();
@@ -1272,7 +1432,7 @@
       orderMetadataPromise = null;
       if (isOrderPageLike()) {
         orders = await window.LdxpStorage.getOrders();
-        fillDefaultQueryPassword();
+        syncQueryAssist();
       }
       scheduleEnhance();
       refreshOrderMetadata(true);
