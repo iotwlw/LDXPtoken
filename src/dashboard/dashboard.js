@@ -3,6 +3,8 @@
 
   const DIRECTORY_API_URL = "https://ldxp.qizhang.org/api/shops";
   const DIRECTORY_SOURCE = "ldxp.qizhang.org";
+  const WEB_SNAPSHOT_SOURCE = "ldxptoken-extension";
+  const WEB_SNAPSHOT_SOURCE_NAME = "LDXP Token extension dashboard";
   const DEFAULT_CATEGORY_ID = "gpt-plus";
   const PRODUCT_RENDER_LIMIT = 160;
   const SELLER_RENDER_LIMIT = 8;
@@ -68,6 +70,14 @@
     } catch (_error) {
       return "";
     }
+  }
+
+  function renderLinkedText(label, url) {
+    const text = escapeHtml(label || "-");
+    const safeUrl = normalizeUrl(url);
+    const title = escapeHtml(label || "-");
+    if (!safeUrl) return `<span class="text-link text-link--missing" title="${title}">${text}</span>`;
+    return `<a class="text-link" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener" title="${title}">${text}</a>`;
   }
 
   function normalizeNumber(value) {
@@ -228,8 +238,8 @@
 
   function normalizeDirectoryProduct(product, shop, checkedAt) {
     const name = normalizeWhitespace(product.name);
-    const itemUrl = normalizeUrl(product.itemUrl);
-    const shopUrl = normalizeUrl(shop.shopUrl);
+    const itemUrl = normalizeUrl(product.itemUrl || product.url || product.link);
+    const shopUrl = normalizeUrl(product.shopUrl || shop.shopUrl || shop.url || shop.link);
     const category = normalizeWhitespace(product.category);
     const group = inferProductGroup(name, category, product.group);
     const stockCount = normalizeNumber(product.stockCount);
@@ -259,7 +269,7 @@
   }
 
   function normalizeDirectoryShop(shop, products, checkedAt) {
-    const shopUrl = normalizeUrl(shop.shopUrl);
+    const shopUrl = normalizeUrl(shop.shopUrl || shop.url || shop.link);
     const inStockProducts = products.filter(isInStock);
     const shopName = normalizeWhitespace(shop.shopName) || shopUrl || "未命名店铺";
 
@@ -508,8 +518,11 @@
     node.innerHTML = `
       <div>
         <span>本分类最低价</span>
-        <strong title="${escapeHtml(cheapest.name)}">${escapeHtml(cheapest.name)}</strong>
-        <p>${escapeHtml(formatPrice(cheapest.price))} · 库存 ${escapeHtml(cheapest.stockCount)} · ${escapeHtml(cheapest.shopName || "-")}</p>
+        <strong>${renderLinkedText(cheapest.name, cheapest.itemUrl)}</strong>
+        <p>${escapeHtml(formatPrice(cheapest.price))} · 库存 ${escapeHtml(cheapest.stockCount)} · ${renderLinkedText(
+          cheapest.shopName || "-",
+          cheapest.shopUrl
+        )}</p>
       </div>
       <button class="primary-button" type="button" ${cheapest.itemUrl ? "" : "disabled"}>打开商品</button>
     `;
@@ -530,13 +543,13 @@
       const row = document.createElement("tr");
       row.innerHTML = `
         <td>
-          <strong title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</strong>
+          <strong>${renderLinkedText(product.name, product.itemUrl)}</strong>
           <span>${escapeHtml(product.category || product.group || "-")}</span>
         </td>
         <td>${escapeHtml(formatPrice(product.price))}</td>
         <td>${escapeHtml(product.stockCount)}</td>
         <td>
-          <strong title="${escapeHtml(product.shopName || "-")}">${escapeHtml(product.shopName || "-")}</strong>
+          <strong>${renderLinkedText(product.shopName || "-", product.shopUrl)}</strong>
         </td>
         <td>${escapeHtml(formatDate(product.sourceUpdatedAt))}</td>
         <td><button class="table-button" type="button" ${product.itemUrl ? "" : "disabled"}>打开</button></td>
@@ -606,18 +619,19 @@
     empty.hidden = shops.length > 0;
 
     shops.forEach((shop) => {
+      const shopUrl = normalizeUrl(shop.shopUrl || shop.url);
       const row = document.createElement("article");
       row.className = `compact-row${shop.focused ? " is-focused" : ""}`;
       row.innerHTML = `
         <div>
-          <strong title="${escapeHtml(shop.shopName || shop.name)}">${escapeHtml(shop.shopName || shop.name)}</strong>
+          <strong>${renderLinkedText(shop.shopName || shop.name, shopUrl)}</strong>
           <span>${shop.focused ? "重点 · " : ""}${escapeHtml(getShopRatingLabel(shop))} · ${escapeHtml(
             shop.availabilityLabel || "-"
           )}</span>
         </div>
         <div class="row-actions">
           <button class="table-button" type="button" data-focus>${shop.focused ? "取消重点" : "重点"}</button>
-          <button class="table-button" type="button" data-open ${normalizeUrl(shop.shopUrl || shop.url) ? "" : "disabled"}>打开</button>
+          <button class="table-button" type="button" data-open ${shopUrl ? "" : "disabled"}>打开</button>
         </div>
         <div class="rating-control" aria-label="本地匿名评分">${renderRatingButtons(shop)}</div>
       `;
@@ -639,8 +653,8 @@
       row.className = "compact-row is-out-of-stock";
       row.innerHTML = `
         <div>
-          <strong title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</strong>
-          <span>${escapeHtml(product.shopName || "-")} · ${escapeHtml(product.availabilityLabel || "无库存")} · 更新 ${escapeHtml(
+          <strong>${renderLinkedText(product.name, product.itemUrl)}</strong>
+          <span>${renderLinkedText(product.shopName || "-", product.shopUrl)} · ${escapeHtml(product.availabilityLabel || "无库存")} · 更新 ${escapeHtml(
             formatDate(product.sourceUpdatedAt)
           )}</span>
         </div>
@@ -667,7 +681,7 @@
       row.className = "compact-row";
       row.innerHTML = `
         <div>
-          <strong title="${escapeHtml(shop.shopName)}">${escapeHtml(shop.shopName)}</strong>
+          <strong>${renderLinkedText(shop.shopName, shopUrl)}</strong>
           <span>${shop.count} 次购买 · 平均 ${avg} 天 · 最近 ${escapeHtml(shop.latestOrderDate || "-")}</span>
         </div>
         <button class="table-button" type="button" ${shopUrl ? "" : "disabled"}>打开</button>
@@ -710,6 +724,78 @@
     URL.revokeObjectURL(url);
   }
 
+  function getCatalog() {
+    if (!window.LdxpCatalog || typeof window.LdxpCatalog.buildSnapshot !== "function") {
+      throw new Error("网页快照协议未加载");
+    }
+    return window.LdxpCatalog;
+  }
+
+  function buildWebSnapshot() {
+    // Only watchItems are exported; order/card/query-assist data stays local to the extension.
+    return getCatalog().buildSnapshot(currentWatchItems, {
+      source: WEB_SNAPSHOT_SOURCE,
+      sourceName: WEB_SNAPSHOT_SOURCE_NAME
+    });
+  }
+
+  function getWebSnapshotCache(snapshot) {
+    return {
+      schemaVersion: snapshot.schemaVersion,
+      type: snapshot.type,
+      updatedAt: snapshot.createdAt,
+      source: snapshot.source,
+      sourceName: snapshot.sourceName,
+      summary: snapshot.summary,
+      items: snapshot.items
+    };
+  }
+
+  function downloadJson(filename, payload) {
+    const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function syncWebSnapshot() {
+    if (!currentWatchItems.length) {
+      setSourceStatus("暂无收集数据可同步");
+      return;
+    }
+
+    try {
+      const catalog = getCatalog();
+      const snapshot = buildWebSnapshot();
+      localStorage.setItem(catalog.WEB_SNAPSHOT_STORAGE_KEY, JSON.stringify(getWebSnapshotCache(snapshot)));
+      setSourceStatus(`已同步网页快照 ${snapshot.summary.shops} 店铺 / ${snapshot.summary.products} 商品`);
+
+      if (window.chrome && window.chrome.runtime && typeof window.chrome.runtime.getURL === "function") {
+        window.open(window.chrome.runtime.getURL("web/index.html"), "_blank", "noopener");
+      }
+    } catch (error) {
+      setSourceStatus(error.message || "网页快照同步失败");
+    }
+  }
+
+  function exportWebSnapshot() {
+    if (!currentWatchItems.length) {
+      setSourceStatus("暂无收集数据可导出");
+      return;
+    }
+
+    try {
+      const snapshot = buildWebSnapshot();
+      downloadJson(`ldxp-web-snapshot-${new Date().toISOString().slice(0, 10)}.json`, snapshot);
+      setSourceStatus(`已导出网页 JSON ${snapshot.summary.shops} 店铺 / ${snapshot.summary.products} 商品`);
+    } catch (error) {
+      setSourceStatus(error.message || "网页 JSON 导出失败");
+    }
+  }
+
   async function readLocalState() {
     const allOrders = await window.LdxpStorage.getOrders();
     const allWatchItems = await window.LdxpStorage.getWatchItems();
@@ -741,6 +827,8 @@
 
   document.querySelector("[data-refresh]").addEventListener("click", () => load(true));
   document.querySelector("[data-export]").addEventListener("click", exportCsv);
+  document.querySelector("[data-sync-web]").addEventListener("click", syncWebSnapshot);
+  document.querySelector("[data-export-web]").addEventListener("click", exportWebSnapshot);
   document.querySelector("[data-open-order]").addEventListener("click", () => {
     window.open("https://pay.ldxp.cn/order", "_blank", "noopener");
   });

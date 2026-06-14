@@ -3,7 +3,7 @@
 
   const DIRECTORY_API_URL = "https://ldxp.qizhang.org/api/shops";
   const STATIC_SNAPSHOT_URL = "data/shops.json";
-  const SNAPSHOT_KEY = "ldxp-web-snapshot";
+  const SNAPSHOT_KEY = window.LdxpCatalog?.WEB_SNAPSHOT_STORAGE_KEY || "ldxp-web-snapshot";
   const PREFERENCES_KEY = "ldxp-web-shop-preferences";
   const DEFAULT_CATEGORY_ID = "gpt-plus";
   const PRODUCT_RENDER_LIMIT = 160;
@@ -53,6 +53,14 @@
     } catch (_error) {
       return "";
     }
+  }
+
+  function renderLinkedText(label, url) {
+    const text = escapeHtml(label || "-");
+    const safeUrl = normalizeUrl(url);
+    const title = escapeHtml(label || "-");
+    if (!safeUrl) return `<span class="text-link text-link--missing" title="${title}">${text}</span>`;
+    return `<a class="text-link" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener" title="${title}">${text}</a>`;
   }
 
   function normalizeNumber(value) {
@@ -247,17 +255,71 @@
     };
   }
 
+  function normalizeCatalogProduct(product) {
+    const name = normalizeWhitespace(product.productName || product.name);
+    const itemUrl = normalizeUrl(product.itemUrl || product.url);
+    const shopUrl = normalizeUrl(product.shopUrl);
+    const category = normalizeWhitespace(product.category);
+    return withFixedCategory({
+      ...product,
+      id: product.id || (itemUrl ? `product:${itemUrl.toLowerCase()}` : ""),
+      type: "product",
+      name: name || "未命名商品",
+      productName: name || "未命名商品",
+      url: itemUrl,
+      itemUrl,
+      shopName: normalizeWhitespace(product.shopName),
+      shopUrl,
+      category,
+      group: inferProductGroup(name, category, product.group),
+      price: normalizeNumber(product.price),
+      stockCount: normalizeNumber(product.stockCount),
+      salesCount: normalizeNumber(product.salesCount),
+      sourceUpdatedAt: product.sourceUpdatedAt || product.lastCheckedAt || product.updatedAt || "",
+      lastCheckedAt: product.lastCheckedAt || ""
+    });
+  }
+
+  function normalizeCatalogShop(shop) {
+    const shopUrl = normalizeUrl(shop.shopUrl || shop.url);
+    const products = (Array.isArray(shop.products) ? shop.products : []).map(normalizeCatalogProduct).filter((product) => product.id && product.itemUrl);
+    const inStockCount = products.filter(isInStock).length;
+    const shopName = normalizeWhitespace(shop.shopName || shop.name) || shopUrl || "未命名店铺";
+    return {
+      ...shop,
+      id: shop.id || (shopUrl ? `shop:${shopUrl.toLowerCase()}` : normalizeWhitespace(shopName)),
+      type: "shop",
+      name: shopName,
+      shopName,
+      url: shopUrl,
+      shopUrl,
+      products,
+      productCount: products.length || normalizeNumber(shop.productCount),
+      inStockProductCount: products.length ? inStockCount : normalizeNumber(shop.inStockProductCount),
+      sourceUpdatedAt: shop.sourceUpdatedAt || shop.lastCheckedAt || shop.updatedAt || "",
+      lastCheckedAt: shop.lastCheckedAt || ""
+    };
+  }
+
+  function normalizeCatalogItems(items) {
+    return (Array.isArray(items) ? items : [])
+      .map((item) => {
+        if (item.type === "product") return normalizeCatalogProduct(item);
+        if (item.type === "shop") return normalizeCatalogShop(item);
+        return null;
+      })
+      .filter((item) => item && item.id);
+  }
+
   function normalizePayload(payload) {
+    if (window.LdxpCatalog && typeof window.LdxpCatalog.normalizeItemsPayload === "function") {
+      return normalizeCatalogItems(window.LdxpCatalog.normalizeItemsPayload(payload));
+    }
+
     const checkedAt = new Date().toISOString();
     const rawItems = Array.isArray(payload) ? payload : payload.items;
     if (Array.isArray(rawItems) && rawItems.some((item) => item && item.type)) {
-      return rawItems
-        .map((item) => {
-          if (item.type === "product") return withFixedCategory({ ...item, itemUrl: normalizeUrl(item.itemUrl || item.url), shopUrl: normalizeUrl(item.shopUrl) });
-          if (item.type === "shop") return { ...item, shopUrl: normalizeUrl(item.shopUrl || item.url), url: normalizeUrl(item.shopUrl || item.url) };
-          return null;
-        })
-        .filter(Boolean);
+      return normalizeCatalogItems(rawItems);
     }
 
     const shops = Array.isArray(payload?.shops) ? payload.shops : Array.isArray(payload) ? payload : [];
@@ -280,7 +342,13 @@
   }
 
   function getShopPreferences(shop) {
-    return shopPreferences[getShopKey(shop)] || {};
+    const stored = shopPreferences[getShopKey(shop)];
+    if (stored) return stored;
+    const rating = Number(shop.anonymousRating ?? shop.rating);
+    return {
+      focused: Boolean(shop.focused),
+      rating: Number.isFinite(rating) ? rating : 0
+    };
   }
 
   function getShopRating(shop) {
@@ -448,9 +516,12 @@
       return;
     }
 
-    node.innerHTML = `<div><span>本分类最低价</span><strong title="${escapeHtml(cheapest.name)}">${escapeHtml(cheapest.name)}</strong><p>${escapeHtml(
+    node.innerHTML = `<div><span>本分类最低价</span><strong>${renderLinkedText(cheapest.name, cheapest.itemUrl)}</strong><p>${escapeHtml(
       formatPrice(cheapest.price)
-    )} · 库存 ${escapeHtml(cheapest.stockCount)} · ${escapeHtml(cheapest.shopName || "-")}</p></div><button class="primary-button" type="button" ${
+    )} · 库存 ${escapeHtml(cheapest.stockCount)} · ${renderLinkedText(
+      cheapest.shopName || "-",
+      cheapest.shopUrl
+    )}</p></div><button class="primary-button" type="button" ${
       cheapest.itemUrl ? "" : "disabled"
     }>打开商品</button>`;
     node.querySelector("button").addEventListener("click", () => openSafe(cheapest.itemUrl));
@@ -465,11 +536,11 @@
 
     activeProducts.forEach((product) => {
       const row = document.createElement("tr");
-      row.innerHTML = `<td><strong title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</strong><span>${escapeHtml(
+      row.innerHTML = `<td><strong>${renderLinkedText(product.name, product.itemUrl)}</strong><span>${escapeHtml(
         product.category || product.group || "-"
       )}</span></td><td>${escapeHtml(formatPrice(product.price))}</td><td>${escapeHtml(product.stockCount)}</td><td><strong title="${escapeHtml(
         product.shopName || "-"
-      )}">${escapeHtml(product.shopName || "-")}</strong></td><td>${escapeHtml(formatDate(product.sourceUpdatedAt))}</td><td><button class="table-button" type="button" ${
+      )}">${renderLinkedText(product.shopName || "-", product.shopUrl)}</strong></td><td>${escapeHtml(formatDate(product.sourceUpdatedAt))}</td><td><button class="table-button" type="button" ${
         product.itemUrl ? "" : "disabled"
       }>打开</button></td>`;
       row.querySelector("button").addEventListener("click", () => openSafe(product.itemUrl));
@@ -504,7 +575,7 @@
       const shopUrl = normalizeUrl(shop.shopUrl || shop.url);
       const row = document.createElement("article");
       row.className = `seller-row${focused ? " is-focused" : ""}`;
-      row.innerHTML = `<div><strong title="${escapeHtml(shop.shopName || shop.name)}">${escapeHtml(shop.shopName || shop.name)}</strong><span>${
+      row.innerHTML = `<div><strong>${renderLinkedText(shop.shopName || shop.name, shopUrl)}</strong><span>${
         focused ? "关注 · " : ""
       }${escapeHtml(getShopRatingLabel(shop))} · ${escapeHtml(shop.availabilityLabel || "-")}</span></div><div class="row-actions"><button class="table-button" type="button" data-focus>${
         focused ? "取消关注" : "关注"
@@ -533,9 +604,12 @@
     visibleProducts.forEach((product) => {
       const row = document.createElement("article");
       row.className = "link-row is-out";
-      row.innerHTML = `<div><strong title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</strong><span>${escapeHtml(product.shopName || "-")} · ${escapeHtml(
-        product.availabilityLabel || "无库存"
-      )} · 更新 ${escapeHtml(formatDate(product.sourceUpdatedAt))}</span></div><button class="table-button" type="button" ${product.itemUrl ? "" : "disabled"}>打开</button>`;
+      row.innerHTML = `<div><strong>${renderLinkedText(product.name, product.itemUrl)}</strong><span>${renderLinkedText(
+        product.shopName || "-",
+        product.shopUrl
+      )} · ${escapeHtml(product.availabilityLabel || "无库存")} · 更新 ${escapeHtml(
+        formatDate(product.sourceUpdatedAt)
+      )}</span></div><button class="table-button" type="button" ${product.itemUrl ? "" : "disabled"}>打开</button>`;
       row.querySelector("button").addEventListener("click", () => openSafe(product.itemUrl));
       list.appendChild(row);
     });
@@ -550,12 +624,86 @@
     document.querySelector("[data-status]").textContent = message || "";
   }
 
+  function getItemSummary(items) {
+    if (window.LdxpCatalog && typeof window.LdxpCatalog.summarizeItems === "function") {
+      return window.LdxpCatalog.summarizeItems(items);
+    }
+    const shops = (Array.isArray(items) ? items : []).filter((item) => item.type === "shop");
+    const products = getAllProducts(items);
+    const inStockProducts = products.filter(isInStock);
+    return {
+      shops: shops.length,
+      products: products.length,
+      inStockProducts: inStockProducts.length,
+      outOfStockProducts: products.length - inStockProducts.length
+    };
+  }
+
+  function writeSnapshotCache(items, options = {}) {
+    const updatedAt = options.updatedAt || new Date().toISOString();
+    if (window.LdxpCatalog && typeof window.LdxpCatalog.buildSnapshot === "function") {
+      const snapshot = window.LdxpCatalog.buildSnapshot(items, {
+        createdAt: updatedAt,
+        source: options.source || "ldxp-web",
+        sourceName: options.sourceName || "LDXP Cheap Finder"
+      });
+      writeJson(SNAPSHOT_KEY, { ...snapshot, updatedAt });
+      return;
+    }
+    writeJson(SNAPSHOT_KEY, { updatedAt, items });
+  }
+
+  function getItemKey(item) {
+    const type = item && item.type ? item.type : "item";
+    const url = normalizeUrl(type === "shop" ? item.shopUrl || item.url : item.itemUrl || item.url);
+    if (url) return `${type}:${url.toLowerCase()}`;
+    return item && item.id ? String(item.id) : `${type}:${normalizeWhitespace(item && (item.name || item.shopName))}`;
+  }
+
+  function hasOwn(object, key) {
+    return Object.prototype.hasOwnProperty.call(object || {}, key);
+  }
+
+  function itemTimestamp(item) {
+    return toTimestamp(item && (item.sourceUpdatedAt || item.lastCheckedAt || item.updatedAt));
+  }
+
+  function mergeItem(existing, incoming) {
+    const incomingIsNewer = itemTimestamp(incoming) >= itemTimestamp(existing);
+    const merged = incomingIsNewer ? { ...existing, ...incoming } : { ...incoming, ...existing };
+
+    if (existing.type === "shop" && incoming.type === "shop") {
+      merged.products = mergeItems(existing.products || [], incoming.products || []);
+      ["focused", "focusedAt", "anonymousRating", "anonymousRatedAt"].forEach((key) => {
+        if (!hasOwn(incoming, key) && hasOwn(existing, key)) merged[key] = existing[key];
+      });
+    }
+
+    return merged;
+  }
+
+  function mergeItems(existingItems, incomingItems) {
+    const byKey = new Map();
+    (Array.isArray(existingItems) ? existingItems : []).forEach((item) => {
+      const key = getItemKey(item);
+      if (key) byKey.set(key, item);
+    });
+    (Array.isArray(incomingItems) ? incomingItems : []).forEach((item) => {
+      const key = getItemKey(item);
+      if (!key) return;
+      byKey.set(key, byKey.has(key) ? mergeItem(byKey.get(key), item) : item);
+    });
+    return Array.from(byKey.values());
+  }
+
   function loadCachedSnapshot() {
     const cached = readJson(SNAPSHOT_KEY, null);
     if (!cached || !Array.isArray(cached.items)) return false;
-    currentItems = cached.items;
+    const items = normalizePayload(cached);
+    if (!items.length) return false;
+    currentItems = items;
     renderAll();
-    setStatus(`本地缓存 ${formatDate(cached.updatedAt)}`);
+    setStatus(`${cached.sourceName || "本地缓存"} ${formatDate(cached.updatedAt || cached.createdAt)}`);
     return true;
   }
 
@@ -567,9 +715,10 @@
       if (!response.ok) throw new Error(payload.error || "静态快照读取失败");
       const items = normalizePayload(payload);
       currentItems = items;
-      writeJson(SNAPSHOT_KEY, { updatedAt: new Date().toISOString(), items });
+      writeSnapshotCache(items, { source: "static", sourceName: "静态快照" });
       renderAll();
-      setStatus(`静态快照 ${items.filter((item) => item.type === "shop").length} 店铺 / ${items.filter((item) => item.type === "product").length} 商品`);
+      const summary = getItemSummary(items);
+      setStatus(`静态快照 ${summary.shops} 店铺 / ${summary.products} 商品`);
       return true;
     } catch (error) {
       renderAll();
@@ -585,10 +734,11 @@
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "读取失败");
       const items = normalizePayload(payload);
-      currentItems = items;
-      writeJson(SNAPSHOT_KEY, { updatedAt: new Date().toISOString(), items });
+      currentItems = mergeItems(currentItems, items);
+      writeSnapshotCache(currentItems, { source: "ldxp-web", sourceName: "LDXP Cheap Finder" });
       renderAll();
-      setStatus(`已同步 ${items.filter((item) => item.type === "shop").length} 店铺 / ${items.filter((item) => item.type === "product").length} 商品`);
+      const summary = getItemSummary(currentItems);
+      setStatus(`已同步 ${summary.shops} 店铺 / ${summary.products} 商品`);
     } catch (error) {
       if (!currentItems.length) renderAll();
       setStatus(currentItems.length ? `在线刷新失败，继续使用当前数据：${error.message || "网络不可用"}` : `刷新失败：${error.message || "请导入 JSON"}`);
@@ -601,9 +751,13 @@
       const payload = JSON.parse(await file.text());
       const items = normalizePayload(payload);
       currentItems = items;
-      writeJson(SNAPSHOT_KEY, { updatedAt: new Date().toISOString(), items });
+      writeSnapshotCache(items, {
+        source: payload.source || "import",
+        sourceName: payload.sourceName || "导入 JSON"
+      });
       renderAll();
-      setStatus(`已导入 ${items.filter((item) => item.type === "shop").length} 店铺 / ${items.filter((item) => item.type === "product").length} 商品`);
+      const summary = getItemSummary(items);
+      setStatus(`已导入 ${summary.shops} 店铺 / ${summary.products} 商品`);
     } catch (error) {
       setStatus(`导入失败：${error.message || "JSON 格式不正确"}`);
     }

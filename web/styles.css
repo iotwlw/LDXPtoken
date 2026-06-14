@@ -34,6 +34,40 @@ button {
   cursor: pointer;
 }
 
+a.text-link,
+a.text-link:link,
+a.text-link:visited,
+.text-link {
+  display: inline;
+  overflow: hidden;
+  color: inherit;
+  text-decoration-line: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.text-link:hover,
+a.text-link:focus-visible {
+  color: var(--accent-strong);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.text-link--missing,
+.text-link--missing:hover {
+  color: inherit;
+  cursor: default;
+  text-decoration-line: none;
+}
+
+.best-offer .text-link,
+.seller-row .text-link,
+.link-row .text-link,
+table .text-link {
+  display: inline;
+}
+
 .app-shell {
   display: grid;
   gap: 18px;
